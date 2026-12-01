@@ -1,7 +1,7 @@
 ---
 name: dissertation
-description: Dissertation pipeline. Writes a new chapter end to end (plan, research, verify sources, write, diagrams, quality check, build Word document), edits an existing chapter from supervisor or user feedback given in chat, pasted, or as a file, combines chapters into one Word document, and manages several dissertation projects. Use whenever the user asks to write, revise, fix, improve, extend or build any dissertation chapter, switch or create a dissertation project, or add department guidelines/templates, including plain-language requests like "my supervisor says...".
-argument-hint: (optional) new <n> | edit <n> <feedback> | combine | status | project <name>
+description: Dissertation pipeline. Writes a new chapter end to end (plan, research, verify sources, write, diagrams, quality check, humanize with Grubby.ai Academic/Turnitin mode, build Word document), edits an existing chapter from supervisor or user feedback given in chat, pasted, or as a file, humanizes existing chapters on request, combines chapters into one fully humanized Word document, and manages several dissertation projects. Use whenever the user asks to write, revise, fix, improve, extend, humanize or build any dissertation chapter, lower the AI-detection score, switch or create a dissertation project, or add department guidelines/templates, including plain-language requests like "my supervisor says...".
+argument-hint: (optional) new <n> | edit <n> <feedback> | humanize <n|A|front|all> | combine | status | project <name>
 ---
 
 # Dissertation pipeline
@@ -9,6 +9,12 @@ argument-hint: (optional) new <n> | edit <n> <feedback> | combine | status | pro
 Arguments: `$ARGUMENTS`
 
 Read `CLAUDE.md` (rules) first.
+
+**University AI policy (in force for every mode):** using AI is allowed; the AI-detection score (Turnitin)
+must stay **below 10%** for every chapter and the final document; humanizers and other techniques are
+allowed to get there. This workflow uses the **Grubby.ai AI Humanizer, Academic (Turnitin) mode**: every
+chapter is humanized as its last wording step, and the final dissertation is built only when all of its
+prose is humanized. The limit is `ai_policy.max_ai_score` in the project's `project.yaml`.
 
 `PY` means the project venv's Python: `.venv/Scripts/python.exe` on Windows, `.venv/bin/python`
 elsewhere (Bash tool, from the workflow root). Every script works on the **active project**; add
@@ -68,15 +74,32 @@ earlier work (never overwriting a chapter already in the workflow) and commits. 
 **Question 1: "What would you like to do in <project>?"** (header: `Task`)
 | Option | Description |
 |---|---|
-| Write a new chapter | Research, write, add diagrams, check and build a chapter from scratch |
+| Write a new chapter | Research, write, add diagrams, check, humanize and build a chapter from scratch |
 | Revise a chapter | Apply changes from your supervisor or from you |
-| Build full dissertation | Combine all chapters (and appendices) into one Word document |
-| Status and setup | Progress, guidelines, setup problems (`project.py info`, `status.py`, `doctor.py`) |
+| Humanize a chapter | Rewrite a chapter that is already there with Grubby.ai (Academic / Turnitin mode) to lower its AI score |
+| Build or check status | Build the full dissertation, or see progress and setup |
 
-**Question 2, straight after Question 1 (only for Write or Revise): "Which chapter?"** (header: `Chapter`)
+**"Build or check status" asks once more** (header: `Next`): `Build full dissertation` (COMBINE) /
+`Status and setup` (the status summary below).
+
+**Question 2, straight after Question 1 (Write, Revise or Humanize): "Which chapter?"** (header: `Chapter`)
 - Build the options from the project's `config/project.yaml` as `"<n>. <title>"`.
   - For *Write*, list chapters that don't have a `chapter.md` yet; for *Revise*, those that do.
+  - For *Humanize*, run `humanize.py status` first. List the chapters that are least humanized, with the
+    share in the description (e.g. "2. Literature Review: 0% humanized, 4,186 words"). Always offer
+    `Whole dissertation` (all chapters, appendices and front matter) as the first option. Appendices (`A`)
+    and the front matter (`front`) can be typed via "Other".
   - Show at most 4. The user can pick "Other" and type a number.
+
+**Question 3, Humanize only: "What should be humanized?"** (header: `Scope`)
+| Option | Description |
+|---|---|
+| Everything not humanized yet (Recommended) | New and edited text only; parts already humanized are left alone (`plan --changed`) |
+| The whole chapter again | Every paragraph, including text humanized before |
+| One section | Only the paragraphs under one heading (ask which; `plan --section "<heading text>"`) |
+| Record a Turnitin result | Enter the AI score you got; if it is 10% or more, the highlighted sections are humanized again |
+
+Then follow **HUMANIZE mode** below (or *Turnitin results* for the last option).
 
 **Question 3, Revise only: "How will you give the changes?"** (header: `Feedback`)
 | Option | Description |
@@ -89,7 +112,9 @@ earlier work (never overwriting a chapter already in the workflow) and commits. 
 **Combine only: "Which output?"** (header: `Output`): `Word only` / `Word and PDF` / `PDF/A for submission`.
 
 **Status, setup or switch project:** show `status.py` as a short table (add `--html` and give the
-path if they want a page), every `--` line from `doctor.py` with its fix, and `guidelines.py status`.
+path if they want a page), every `--` line from `doctor.py` with its fix, `guidelines.py status`, and
+`humanize.py status` (share of prose humanized per chapter and the latest Turnitin AI score against the
+10% limit; add the Grubby balance from `check_quota` if the Grubby tools are connected).
 For authorship, `provenance.py show <n>` gives each chapter's timeline of assistant runs and hand edits, and `ownership.py status <n>` shows which key paragraphs the author has rewritten.
 Offer: switch project (`project.py use <name>`), create one, or `status.py --all-projects`.
 
@@ -99,6 +124,7 @@ If `$ARGUMENTS` was given, skip the menu:
 |---|---|
 | `new <n>` | **NEW** |
 | `edit <n> ...`, or any request to change, fix or add to a chapter | **EDIT** |
+| `humanize <n|A|front|all>`, or "humanize chapter 3", "my AI score is too high" | **HUMANIZE** |
 | `combine` | **COMBINE** |
 | `status` | the status summary above |
 | `project <name>` | switch to (or offer to create) that project |
@@ -108,7 +134,7 @@ research works without an email; builds work without a cover, without Word (Libr
 
 ## Before any mode
 
-1. `PY scripts/pipeline.py begin <n> <new|edit> "<request summarised>"`. It checks Zotero (for
+1. `PY scripts/pipeline.py begin <n> <new|edit|humanize> "<request summarised>"`. It checks Zotero (for
    projects that use it; if it cannot start, stop and tell the user), snapshots the project's git
    history, and starts the run, or tells you a run is **IN PROGRESS**: then resume from the next
    unfinished stage (`state.py show <n>`). Don't restart.
@@ -234,17 +260,23 @@ Create each planned figure following `diagram-standard.md`, then `PY scripts/dia
    - bring in author answers flagged as not used.
 
    **Locked during this pass:** meaning, every claim's citation, quotations, numbers, `{#labels}`,
-   `<!-- req -->` markers and template headings. Never swap synonyms to change wording, and never add
-   errors or odd word choices to look "human": this pass is about writing better. Then run `check.py <n>`
-   again; the integrity checks must still pass.
-3. `PY scripts/pipeline.py finish <n> [--pdf]`: diagrams → check → verify → build → compliance →
+   `<!-- req -->` markers and template headings. Never swap synonyms by hand, and never add errors or odd
+   word choices: this pass is about writing better. The rewording for AI detection is the humanizer's job
+   (next step). Then run `check.py <n>` again; the integrity checks must still pass.
+3. **Humanize (Grubby.ai, Academic / Turnitin).** Follow *Humanizer: the loop* below with
+   `humanize.py plan <n>`, the whole chapter. It always comes **after** the naturalness pass and the last
+   content change, so the text that is humanized is the final text. After it, never run the naturalness pass
+   again on humanized text: that would undo the humanizer.
+4. `PY scripts/pipeline.py finish <n> [--pdf]`: diagrams → check → verify → build → compliance →
    state → git snapshot. If it stops, fix what it reports and run it again. If Word holds the file
-   open, ask the user to close it.
-4. `finish` also writes `similarity_report.md` (estimated similarity against the known sources and
+   open, ask the user to close it. `finish` stops if a humanizer plan is still open, or if a chapter
+   humanized before has new text that is not (see *The humanizer gate*).
+5. `finish` also writes `similarity_report.md` (estimated similarity against the known sources and
    your earlier work, a lower bound of what Turnitin may show) and `defence_brief.md` (key claims and
    evidence, figures to explain, weak spots, likely examiner questions). Add short model answers under
    the questions in the brief, based on the chapter and the author's input.
-5. Tell the user briefly: project and output path; words/figures/tables/sources (check.py); guideline
+6. Tell the user briefly: project and output path; words/figures/tables/sources (check.py); humanized share
+   and Grubby words used (`humanize.py status <n>`); guideline
    requirements met (`compliance.md`); estimated similarity; the defence brief; `TODO-DATA` items they
    must supply; anything unsure. Suggest they rehearse the defence brief in their own words.
 
@@ -260,7 +292,8 @@ recommended. When they say they have done it, or paste their versions in chat (w
    the rest of the chapter untouched);
 3. `check.py <n>`. Fix only real errors in their paragraphs (a missing citation, a broken label). **Never
    "polish" the author's rewritten paragraphs** with the naturalness pass: they are their voice;
-4. `pipeline.py finish <n>`.
+4. humanize the new paragraphs like all other prose: `humanize.py plan <n> --changed` and *the loop*;
+5. `pipeline.py finish <n>`.
 
 Any hand edits the author makes to `chapter.md` between runs are recorded automatically as their edits at
 the next `pipeline.py begin` (`provenance.py show <n>`). That only works if every assistant change goes
@@ -289,6 +322,9 @@ Change only what the concerns require. Keep the rest word for word, and keep lab
 
 ### Stages 5–8
 Run `naturalness.py <n>` and apply the naturalness revision pass to the **changed sections only** (the rest stays word for word).
+Then **humanize what changed**: `humanize.py plan <n> --changed` and *Humanizer: the loop*. Only new and edited
+paragraphs are sent (padded with their neighbours when an edit is small), so the rest of the chapter keeps
+its humanized text and no Grubby words are spent twice.
 
 Add an entry to `revisions.md` (create it if missing):
 
@@ -321,13 +357,148 @@ Show the user the concern table and the output paths (new version, changes, trac
    `front_matter/05-ai-use.md` does not exist, run `PY scripts/provenance.py statement`. It drafts a
    declaration from those records and lists any AI rules found in the department's guidelines. Show the
    user the draft and tell them:
-   - many universities require a declaration of AI use, so they must check it against their own policy;
+   - it opens with the university's AI policy (from `ai_policy` in `project.yaml`: AI allowed, score below
+     10%, humanizers allowed) and declares the assistant's work, the Grubby humanizer use and the final AI
+     score. Ask them to fill in `ai_policy.approved_on` (the date of the approval);
    - every sentence must be true, so they should never let it understate how the assistant was used;
    - the page stays out of the combined document until they set `reviewed: true` in its front matter.
 
    Never set `reviewed: true` yourself, and never soften the statement's description of the assistant's
-   role. Suggest they keep `provenance.md` in case their authorship is ever questioned; AI detectors are
-   known to flag human writing, especially by non-native English writers.
-4. `PY scripts/project.py commit "before: combine"`, then
+   or the humanizer's role. The statement includes the Grubby.ai humanizer use (approved by the supervisor)
+   automatically; the author adds who approved it and when. Suggest they keep `provenance.md` and the
+   written approval in case their authorship is ever questioned.
+4. **Fully humanized document.** Run `PY scripts/humanize.py status all`. The final dissertation goes out
+   with **100%** of its prose humanized (chapters, appendices and front matter). The references are never
+   humanized. If anything is below 100%, tell the user how many words are left. Check the Grubby balance
+   (`check_quota`), then run `PY scripts/project.py commit "before: humanize all"`,
+   `humanize.py plan all --changed`, *the loop*, and `humanize.py apply all`. Then run `check.py all` again.
+   Build below 100% only if the user explicitly says so, and say plainly in the report which parts are not humanized.
+5. `PY scripts/project.py commit "before: combine"`, then
    `PY scripts/build.py combine [--chapters 1 2 3] [--pdf | --pdfa]`.
-5. `PY scripts/project.py commit "dissertation v<k>"` and report the path.
+6. `PY scripts/project.py commit "dissertation v<k>"` and report the path, the humanized share (100%) and the
+   Grubby words used. Ask the user to run the built document through Turnitin and give you the AI score:
+   record it with `humanize.py score all <percent>` and follow *Turnitin results* until it is below 10%. The
+   dissertation is ready to submit only when the latest whole-document score is below the limit.
+
+---
+
+## HUMANIZE mode
+
+Humanizes a chapter that already exists (menu "Humanize a chapter", or `humanize <n|A|front|all>`).
+
+1. **Chapters** (`<n>`): `PY scripts/pipeline.py begin <n> humanize "humanize: <scope>"`. **Appendices or front
+   matter**: `PY scripts/project.py commit "before: humanize <target>"`. **Whole dissertation** (`all`): one
+   commit `"before: humanize all"`, then treat it as one batch.
+2. Plan: `PY scripts/humanize.py plan <target> [--changed | --section "<heading>"]` (scope from Question 3).
+   It prints the chunks and the **Grubby words needed**.
+3. Then *Humanizer: the loop*.
+4. Run `PY scripts/check.py <n>` (or `all`). Fix only **ERRORs** (a citation, label or quote problem), by
+   restoring the exact original token. Ignore `voice:`/`style:` warnings on humanized text: rewriting it
+   would undo the humanizer. If the humanizer switched spelling (e.g. American spellings in a British
+   project), correct the spelling only.
+5. Chapters: `PY scripts/pipeline.py finish <n>` (it builds the new version and records the run). Other
+   targets: `PY scripts/project.py commit "humanized <target>"`.
+6. Report: project, target, chunks and words sent, humanized share now (`humanize.py status`), the new
+   build path, and the Grubby words left (`check_quota`). Ask the user to run the new version through
+   Turnitin and give you the AI score (and the sections it highlights): then follow *Turnitin results*.
+
+### Turnitin results (keeping the score below 10%)
+
+The workflow cannot run Turnitin itself; the author does and reports the result.
+1. Ask for the AI score (%), whether it is for one chapter or the whole document, and which sections or
+   paragraphs Turnitin highlighted (they can paste the highlighted sentences or the report).
+2. Record it: `PY scripts/humanize.py score <n|all> <percent> [--section "<heading>" ...] --note "<what>"`.
+   Below 10%: done; tell the user the chapter (or document) meets the policy.
+3. **10% or above:** re-humanize only what Turnitin highlighted. For each highlighted section, run
+   `humanize.py plan <n> --section "<heading text>" --force` and *the loop*. If it highlights single
+   paragraphs, plan the section that contains them. Then `pipeline.py finish <n>` for a new version, and ask
+   the user to check it again. Each pass sends the same Academic mode again; Grubby's result differs each time.
+4. If a passage is still highlighted after two passes, suggest the author rewrites it in their own words
+   (`ownership.py`, *Stage 9*). It is the most reliable fix for a stubborn paragraph, and the result is
+   humanized like any other text.
+5. Never plant errors or odd wording to push a score down, and never edit a recorded score.
+
+### Humanizer: the loop (used by NEW, EDIT, HUMANIZE and COMBINE)
+
+The Grubby MCP server (`grubby`, tools `check_quota`, `humanize_text`, `get_humanize_result`) is the only
+humanizer route. If its tools are missing or report that you are not signed in, stop and tell the user to
+type `/mcp`, choose **grubby** and sign in (one time). Don't fall back to rewording the text yourself.
+Use the settings in CLAUDE.md, "Grubby.ai settings": `humanize_text` takes only `text` and `mode`, and
+`mode` is always `"academic"`, passed explicitly.
+
+1. **Balance and limits.** Call `check_quota` every run; account limits differ per Grubby plan and are never
+   assumed. Plan with what it reports: `humanize.py plan <target> --budget <words_remaining>
+   --request-max <max_words_per_request> --request-min <min_words_per_request>`. If the plan
+   needs more words than are left, say so first ("This needs N words and you have M"). Chunks that fit are
+   sent now; the rest are **deferred** and picked up later with `plan --changed`. Never start without saying
+   the cost when it is above the balance.
+2. **Next chunk.** `PY scripts/humanize.py next <target>` prints one chunk between `-----BEGIN CHUNK-----` and
+   `-----END CHUNK-----` (`next <chunk-id>` shows a specific one) and the exact call to make:
+   `humanize_text(text=<chunk>, mode="academic")`. Send the text **exactly as printed** (Markdown citation
+   keys like `[@key, p. 4]`, `@key`, `@fig:x` included). Never edit the input, never leave `mode` out, never
+   switch to `gptzero`/`zerogpt` unless the user asks. One call per chunk. If the tool returns a `job_id`,
+   call `get_humanize_result` until it is done. On a quota, daily or hourly limit error, stop and report it
+   (`check_quota` says when capacity returns); never retry in a loop.
+3. **Store it.** Write Grubby's text unchanged to the chunk's result file
+   (`<work>/chunks/<id>.out.txt`, next to the `.in.txt` that `next` names), then
+   `PY scripts/humanize.py put <id> --file <that file>`. `put` keeps Grubby's text as `<id>.raw.txt` and then:
+   - **fixes automatically**, without touching Grubby's wording: `(@key)` to `[@key]`, American to the project's
+     spelling, the project's terms (`style.yaml` terminology, e.g. medium risk to medium-risk), and the original
+     list markers and **bold labels**;
+   - **checks** every citation, cross-reference, number, direct quote and abbreviation definition
+     (`data loss prevention (DLP)`), and that the paragraphs line up: failures give `NEEDS REPAIR`;
+   - **flags meaning drift** for you to read: a dropped "not", dropped hedges (may, might), a claim attributed
+     to a source made stronger (suggest to show), the text calling itself a "paper", dropped names or
+     qualifiers (only, all, each, free, country), or a paragraph that kept under 45% of its key terms. That
+     gives `NEEDS REVIEW` and prints the flagged paragraphs, input next to result.
+4. **Review** (`NEEDS REVIEW`). Read each flagged paragraph against its input. In the Chapter 1 run 5 of 6
+   chunks had a real error, so this is not optional. If the meaning is right:
+   `humanize.py accept <id> "<what you checked>"`. If not, repair it as in step 5.
+5. **Repair** (`NEEDS REPAIR`, or a wrong meaning found in review). Two ways only:
+   - **exact small fixes** in the `.out.txt`: put back a citation after the claim it supports, a number, a
+     quote word for word, a definition "(DLP)", a dropped "not" or qualifier, the right subject ("the
+     authors", not "the models"); then `humanize.py recheck <id>`;
+   - **re-send the paragraph** when more than a few words are wrong: `humanize.py next <id> --para N` prints
+     just that paragraph (with the next one if it is under the account's `min_words_per_request`), send it
+     to `humanize_text`, then
+     `humanize.py put <id> --para N --file <result>`. It costs that paragraph's words, not the whole chunk's.
+   **The safeguards (Grubby writes the text):** `put` keeps Grubby's raw result (`<id>.raw.txt`) next to the
+   repaired one and measures every repair against it. `recheck` refuses a repair that changes more than
+   **10%** of Grubby's words in the chunk, or more than **8 words in one place**, and one that **pastes back
+   original wording** (8+ words of the pre-humanizer text that Grubby had replaced). The rule: **restore
+   exact words, or re-send to Grubby. Never reword.** Words you write yourself are AI-written text again and
+   raise the AI score. `apply` reports how many words were repaired by hand, and the run log keeps it.
+   Use `skip <id>` only if the user asks; `apply` refuses to leave skipped text behind unless
+   `--allow-skipped`.
+6. Repeat 2-5 until `next` says no chunks are waiting, then `PY scripts/humanize.py apply <target>`. It
+   writes only the planned paragraphs back, keeps every heading, table, figure, caption, quote block,
+   reference and requirement marker exactly as it was, and logs the run (provenance log and AI-use
+   statement). Deferred chunks are left for later automatically.
+7. **Out of words midway:** `PY scripts/humanize.py apply <target> --partial` writes back what is done. The
+   rest is picked up later with `humanize.py plan <target> --changed`; nothing is lost or sent twice.
+   `pipeline.py finish` builds a partly humanized chapter with a note instead of stopping.
+8. **After apply**, `check.py` may show humanizer side effects: a quote now next to its citation asking for a
+   page number (`put` warns about it first; add the page if you have it), and voice/style warnings. Fix only
+   errors, terms and spelling; never run the naturalness pass on humanized text. Small fixes like these
+   do not make a paragraph count as un-humanized (a paragraph that keeps 90% of its humanized words still
+   counts).
+9. Work through the chunks without stopping to ask between them. Report progress every ~10 chunks in one
+   line (e.g. "c2: 12/19 chunks done, 3 reviewed, 1 paragraph re-sent"). `humanize.py status` shows the
+   share humanized, how much longer the text became (**growth**: check word targets when it passes 10%) and
+   the AI scores.
+
+**How chunks are made (so nothing is left out):** `plan` cuts all eligible prose into chunks of **50-300
+words** (Grubby's limits), aiming at **~220**. It ends chunks at section breaks, then paragraph breaks, and
+splits a paragraph at a sentence boundary only when nothing else fits; the parts are joined again on apply. A
+small selection (a 20-word edit, a short appendix) is sent together with its neighbouring paragraphs, so
+every chunk has context and meets Grubby's minimum. Every eligible word is covered exactly once.
+
+**What is humanized:** every paragraph and prose list in chapters, appendices and front matter (abstract,
+acknowledgements, declaration). **Never sent:** references/bibliography, headings, tables and captions,
+figures and captions, code, equations, block quotes and direct quotes inside paragraphs (protected),
+questionnaire/form items, short label lists (e.g. abbreviations), YAML front matter and the AI-use statement
+(`05-ai-use.md`).
+
+**The humanizer gate:** `pipeline.py finish` stops when a humanizer plan is still open, or when a chapter
+that was humanized has new or edited text that is not, so un-humanized text never slips into a build.
+A chapter that was never humanized only gets a reminder (the author decides when to spend Grubby words).

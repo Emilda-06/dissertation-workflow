@@ -45,6 +45,28 @@ references:
   # Older sources are allowed when justified (e.g. the original definition of a concept, a
   # standard, a seminal paper); the checker warns, it never blocks.
 
+# The university's rules on AI for this dissertation (read by humanize.py and provenance.py).
+ai_policy:
+  ai_use_allowed: true              # AI may be used for research, drafting, revising and formatting
+  max_ai_score: 10                  # the AI-detection score must stay BELOW this percentage
+  detector: Turnitin                # the detector the university uses
+  humanizer_allowed: true           # humanizers and other techniques are allowed to reach the limit
+  approved_by: "the university and the supervisor"
+  approved_on: ""                   # date of the approval (for the AI-use statement)
+
+# AI humanizer (approved by the university / supervisor). Runs through the Grubby MCP server
+# (claude mcp add --transport http --scope user grubby https://grubby.ai/api/mcp, then /mcp to sign in).
+humanizer:
+  enabled: true
+  mode: academic                    # ALWAYS academic: Grubby's mode built for Turnitin (gptzero / zerogpt are
+                                    # tuned for other detectors). The only other MCP setting is the text itself.
+  # Chunk sizes are this workflow's preference (Turnitin-sized segments that stay reviewable), not account
+  # limits. Account limits differ per Grubby plan and are read from check_quota on every run.
+  chunk_min: 100                    # chunks aim to be at least this long (context); never below 50
+  chunk_target: 220                 # ideal chunk size in words
+  chunk_max: 300                    # largest chunk planned (lowered automatically if the account allows less)
+  exclude_front: ["05-ai-use.md"]   # front-matter files never humanized
+
 zotero:
   enabled: true                     # false = this project does not use Zotero at all
   collection: ""                    # the Zotero collection for THIS dissertation (set by project.py new)

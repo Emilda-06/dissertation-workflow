@@ -75,6 +75,9 @@ venv/
 node_modules/
 /tools/
 
+# ---- Private test data: real dissertation text and Grubby output stay local ----
+tests/fixtures/grubby_c1/
+
 # ---- Python -----------------------------------------------------------------
 __pycache__/
 *.py[cod]

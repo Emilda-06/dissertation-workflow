@@ -2,8 +2,8 @@
 
 Usage:
   state.py show [<n>]                                 (all chapters if n omitted)
-  state.py start <n> <mode> "<request>" [--force]     mode: new | edit   (--force abandons a run in progress)
-  state.py done <n> <stage> ["note"]                  stage: plan research verify write diagrams check build report
+  state.py start <n> <mode> "<request>" [--force]     mode: new | edit | humanize   (--force abandons a run in progress)
+  state.py done <n> <stage> ["note"]                  stage: plan research verify write diagrams humanize check build report
   state.py finish <n>
 """
 from __future__ import annotations
@@ -15,8 +15,9 @@ from datetime import datetime
 from common import chapter_dir, die, ensure_chapter_dirs, existing_chapters, init_cli, project, save_json
 
 STAGES = {
-    "new": ["plan", "research", "verify", "write", "diagrams", "check", "build", "report"],
-    "edit": ["plan", "research", "verify", "write", "diagrams", "check", "build", "report"],
+    "new": ["plan", "research", "verify", "write", "diagrams", "humanize", "check", "build", "report"],
+    "edit": ["plan", "research", "verify", "write", "diagrams", "humanize", "check", "build", "report"],
+    "humanize": ["humanize", "diagrams", "check", "build", "report"],
 }
 ALL_STAGES = sorted({s for v in STAGES.values() for s in v})
 
