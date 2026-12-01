@@ -516,8 +516,19 @@ def cmd_combine(args, cfg):
     body = "\n\n".join(number_chapter(n, cfg)[0] for n in nums)
     if apps:
         body += "\n\n" + references_block() + "\n\n" + "\n\n".join(number_appendix(a, cfg)[0] for a in apps)
-    out = next_version(project().dissertation / "docs", "dissertation")
     label = (cfg.get("project") or {}).get("document_type", "Dissertation")
+    stem = "dissertation"
+    if args.chapters and sorted(nums) != sorted(existing_chapters()):
+        # A partial build says which chapters it holds, in its file name and on the cover.
+        s = sorted(nums)
+        if s == list(range(s[0], s[-1] + 1)) and len(s) > 1:
+            stem, span = f"dissertation_{s[0]}_{s[-1]}", f"Chapters {s[0]} to {s[-1]}"
+        else:
+            stem = "dissertation_" + "_".join(map(str, s))
+            span = (f"Chapter {s[0]}" if len(s) == 1
+                    else "Chapters " + ", ".join(map(str, s[:-1])) + f" and {s[-1]}")
+        label = f"{label}: {span}"
+    out = next_version(project().dissertation / "docs", stem)
     build_document(body, dissertation_front_pages(), out, cfg, args, label, refs_heading=not apps)
     extra = f"; appendices {', '.join(apps)}" if apps else ""
     print(f"\nBUILT {project().rel(out)}  (chapters {', '.join(map(str, nums))}{extra})")
