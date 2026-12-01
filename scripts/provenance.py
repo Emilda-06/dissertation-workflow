@@ -5,9 +5,11 @@ The pipeline records two kinds of event per chapter:
     end the chapter text is saved as the "last assistant draft" baseline;
   * an author edit: at the next pipeline.py begin (or provenance.py scan), any change between the chapter
     and that baseline was made by the author by hand, and is recorded with how many words changed.
-Together with the project's git snapshots, the author input, the "your turn" rewrites (ownership.py) and
-the source verification, this gives a process log a student can show if their authorship is questioned,
-and the facts for an accurate declaration of AI use. The statement never understates the assistant's role.
+Together with the project's git snapshots, the author input, the "your turn" rewrites (ownership.py), the
+Grubby.ai humanizer runs and AI-detection scores (humanize.py), and the source verification, this gives a
+process log the student can show the university, and the facts for the declaration of AI use the university's
+AI policy asks for (AI allowed, AI score below the limit in project.yaml ai_policy, humanizers allowed). The
+statement never understates the assistant's or the humanizer's role.
 
 Usage:
   provenance.py scan <n>                  record author edits made since the last assistant draft
@@ -178,6 +180,10 @@ def describe(e: dict) -> str:
     if t == "author-edit":
         return (f"author edited by hand: +{e['words_added']} / -{e['words_removed']} words in "
                 f"{e['paragraphs_changed']} paragraph(s)")
+    if t == "humanizer":
+        return (f"text rewritten with the {e.get('tool', 'Grubby.ai AI Humanizer')} "
+                f"({e.get('mode', 'academic')} mode, approved by the supervisor): {e.get('blocks', 0)} block(s), "
+                f"{e.get('words_in', 0)} -> {e.get('words_out', 0)} words")
     if t == "your-turn":
         return f"author rewrote key paragraph [{e.get('id')}] ({int(e.get('changed', 0) * 100)}% different from the draft)"
     return t
@@ -204,8 +210,9 @@ def cmd_log(cfg: dict) -> None:
     lines = [f"# Process log: {(cfg.get('project') or {}).get('title', p.slug)}", "",
              f"Generated {now()[:16].replace('T', ' ')} by provenance.py. It records how each chapter was produced: "
              "when the AI assistant drafted or revised text, when the author edited by hand, the author's own "
-             "input, the key paragraphs the author rewrote, and source verification. Every step is also a git "
-             "snapshot in the project's history (listed at the end).", "",
+             "input, the key paragraphs the author rewrote, the Grubby.ai humanizer runs, the AI-detection scores, "
+             "and source verification. Every step is also a git snapshot in the project's history (listed at the "
+             "end).", "", policy_sentence(cfg), "",
              "| Chapter | Words | Assistant runs | Author edit sessions | Words changed by author | Author input | "
              "Key paragraphs rewritten | Similarity estimate |", "|---|---|---|---|---|---|---|---|"]
     sums = [summary(n) for n in existing_chapters()]
@@ -222,6 +229,7 @@ def cmd_log(cfg: dict) -> None:
         if s["pending"]:
             lines.append(f"- now: author edits not yet recorded ({s['pending']['words_added']} words)")
         lines.append("")
+    lines += scores_lines(cfg)
     hist = git_history()
     if hist:
         lines += ["## Project history (git snapshots)", "", "```"] + hist + ["```", ""]
@@ -245,6 +253,62 @@ def guideline_ai_rules() -> list[str]:
             if rx.search(s) and 5 <= len(s.split()) <= 80 and s not in out:
                 out.append(s)
     return out[:8]
+
+
+def ai_policy(cfg: dict | None = None) -> dict:
+    import humanize
+    return humanize.policy(cfg)
+
+
+def humanizer_data() -> dict:
+    log = project().dissertation / "humanizer_log.json"
+    data = json.loads(log.read_text(encoding="utf-8")) if log.exists() else {}
+    return {"runs": data.get("runs", []), "scores": data.get("scores", [])}
+
+
+def policy_sentence(cfg: dict) -> str:
+    pol = ai_policy(cfg)
+    when = f" on {pol['approved_on']}" if pol.get("approved_on") else ""
+    return (f"Under the rules set by {pol['approved_by']}{when}, AI tools may be used in this dissertation provided "
+            f"the AI-detection score ({pol['detector']}) stays below {float(pol['max_ai_score']):g}%, and humanizer "
+            "tools may be used to achieve this.")
+
+
+def humanizer_summary(cfg: dict | None = None) -> str:
+    """The humanizer runs and the latest AI score, for the declaration (declared, as the policy requires)."""
+    data = humanizer_data()
+    runs, scores = data["runs"], data["scores"]
+    if not runs and not scores:
+        return ""
+    pol = ai_policy(cfg)
+    label = {"academic": "Academic (Turnitin)", "gptzero": "GPTZero", "zerogpt": "ZeroGPT"}
+    out = ""
+    if runs:
+        words = sum(r.get("words_in", 0) for r in runs)
+        modes = sorted({r.get("mode", "academic") for r in runs})
+        out = (f"As the policy allows, I used the Grubby.ai AI Humanizer ({', '.join(label.get(m, m) for m in modes)} "
+               f"mode) to rewrite the wording of about {words:,} words of the text. Citations, quotations, data and "
+               "results were checked to be unchanged after every rewrite.")
+    final = [s for s in scores if s["target"] == "all"]
+    if final:
+        s = final[-1]
+        out += (f" The final document's AI-detection score was {s['score']:g}% ({s.get('detector') or pol['detector']}, "
+                f"{s['date'][:10]}).")
+    return out.strip()
+
+
+def scores_lines(cfg: dict) -> list[str]:
+    scores = humanizer_data()["scores"]
+    if not scores:
+        return []
+    limit = float(ai_policy(cfg)["max_ai_score"])
+    lines = ["## AI-detection scores", "", f"Policy limit: below {limit:g}%.", "",
+             "| Date | Part | Score | Detector | Result | Note |", "|---|---|---|---|---|---|"]
+    for s in scores:
+        part = "whole dissertation" if s["target"] == "all" else s["target"]
+        lines.append(f"| {s['date'][:16].replace('T', ' ')} | {part} | {s['score']:g}% | {s.get('detector', '')} | "
+                     f"{'below limit' if s['score'] < limit else 'ABOVE limit'} | {s.get('note', '')} |")
+    return lines + [""]
 
 
 def cmd_statement(cfg: dict, force: bool) -> None:
@@ -277,6 +341,7 @@ def cmd_statement(cfg: dict, force: bool) -> None:
              "The drafts have not yet been substantially edited by hand. TODO-CHECK: revise this sentence once you "
              "have edited the chapters; do not claim edits you have not made.")
     rules = guideline_ai_rules()
+    hum = humanizer_summary(cfg)
     lines = ["---", "title: DECLARATION ON THE USE OF AI TOOLS", "reviewed: false", "---", "",
              "<!-- Draft generated by provenance.py from the project's records. Check every sentence is true, "
              "adjust it to your university's required wording or form, then set 'reviewed: true' above. Until then "
@@ -284,6 +349,8 @@ def cmd_statement(cfg: dict, force: bool) -> None:
     if rules:
         lines += ["<!-- Your department's guidelines say:"] + [f"     - {r}" for r in rules] + ["-->", ""]
     lines += [
+        policy_sentence(cfg),
+        "",
         "In preparing this dissertation I used an AI assistant (Claude, developed by Anthropic) through a "
         "dissertation-writing workflow. I used it " + ", ".join(uses[:-1]) + ", and " + uses[-1] + ".",
         "",
@@ -303,10 +370,12 @@ def cmd_statement(cfg: dict, force: bool) -> None:
          f"{verified} of {len(ver)} references are verified against their DOI or publisher record. TODO-CHECK: "
          "verify or remove the others (refs.py verify) before submitting."),
         "",
+        *([hum, ""] if hum else []),
         "A process log with the date of every drafting run and every hand edit, and the full version history of "
         "the project, is available on request. I take full responsibility for the content of this dissertation.",
         "",
-        "TODO-CHECK: confirm this statement is accurate and meets your university's policy on AI use.",
+        "TODO-CHECK: confirm this statement is accurate, add the date of the approval (ai_policy.approved_on in "
+        "project.yaml), and use your university's required wording or form if it has one.",
         "",
     ]
     out.parent.mkdir(parents=True, exist_ok=True)

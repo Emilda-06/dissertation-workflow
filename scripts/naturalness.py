@@ -1,9 +1,11 @@
 """Naturalness of the prose: does the chapter read like a person wrote it, or like a template?
 
-This is about writing quality, not about beating AI detectors. Every signal below is a habit that makes
-academic text flat and predictable, whoever wrote it. The fix is always better writing (a specific
-number instead of a generic claim, a short sentence after a long one, a paragraph that starts with the
-evidence), never word-swapping or adding randomness.
+This pass improves the writing itself. Every signal below is a habit that makes academic text flat and
+predictable, whoever wrote it. The fix is always better writing (a specific number instead of a generic
+claim, a short sentence after a long one, a paragraph that starts with the evidence), never word-swapping
+or adding randomness. It also lowers the AI-detection score, but the step that brings the score below the
+university's limit (10%) is the Grubby.ai humanizer (humanize.py), which runs after this pass. Never run this
+pass on text that has already been humanized: rewriting it would undo the humanizer.
 
 Signals (all warnings, never blocking):
   rhythm        sentence lengths too uniform (low variation, runs of same-length sentences, no short or

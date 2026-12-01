@@ -122,6 +122,19 @@ The pipeline talks to Zotero directly:
 Zotero is started automatically when the assistant opens and before runs and builds. A project that
 does not use Zotero can set `zotero.enabled: false`. No Zotero account is required.
 
+## 6b. Grubby.ai AI Humanizer (approved by the university and supervisor)
+
+All prose is humanized with Grubby.ai in **Academic (Turnitin)** mode to bring the AI-detection score down
+(the references are never touched). Connect it once:
+
+1. In a terminal: `claude mcp add --transport http --scope user grubby https://grubby.ai/api/mcp`
+2. In Claude Code type `/mcp`, choose **grubby**, then **Authenticate**, and sign in with your Grubby account.
+
+Each request sends 50-300 words, and the words come off your Grubby balance. A whole dissertation of about
+25,000 words needs about that many credits. `humanize.py plan` prints the exact number before anything is
+sent, and the assistant checks your balance first. Settings (mode, chunk sizes) are under `humanizer:` in
+`project.yaml`.
+
 ## 7. Check
 
 Run `.venv\Scripts\python.exe scripts\doctor.py`. All lines should show `OK`.
@@ -134,6 +147,7 @@ Run `.venv\Scripts\python.exe scripts\doctor.py`. All lines should show `OK`.
 | Unpaywall / OpenAlex / Crossref | no account, email only | free |
 | Semantic Scholar | no account or key (used anonymously) | free |
 | Zotero | optional (only for cloud backup or sync) | free |
+| Grubby.ai | yes (sign in once via `/mcp`) | word credits on your plan |
 | GitHub | not needed (Git works locally) | |
 
 ## Using it

@@ -37,14 +37,20 @@ reference, writes, draws diagrams, runs a quality check and builds a new numbere
   questions about your views and context. `check.py` blocks copied sentences and close paraphrases
   (patchwriting), flags re-use of your earlier submissions and purely descriptive paragraphs, and
   `similarity.py` gives a pre-submission similarity report with every flagged sentence and its fix.
+- **AI score below 10% (university policy):** AI use is allowed, and the AI-detection score must stay
+  below 10%. All prose (never the references) is humanized with the **Grubby.ai AI Humanizer, Academic
+  (Turnitin) mode**, in chunks of 50-300 words. Every citation, number and quote is checked to survive
+  each rewrite. The final document is built only when 100% of its prose is humanized. Turnitin scores you
+  record (`humanize.py score`) are tracked against the limit, and highlighted sections can be humanized
+  again with one menu choice. Humanizer use and scores go into the process log and the AI-use statement.
 - **A consistent voice per project:** each dissertation has its own writing style (`style.yaml`:
   spelling, person, sentence rhythm, hedging, terminology), applied and checked in every chapter.
 - **Ready for the viva:** a defence brief per chapter lists the key claims and their evidence, the
   figures to explain, weak spots and likely examiner questions.
 - **Status at a glance:** `status.py` (or `--html`) shows words against target, sources,
   requirements met, TODO-DATA items, versions and unanswered feedback for every chapter.
-- **Your rules:** the pipeline never invents sources, data or results. Missing data is marked
-  `TODO-DATA`.
+- **Your rules:** the pipeline follows your university's AI policy (`ai_policy` in `project.yaml`) and
+  never invents sources, data or results. Missing data is marked `TODO-DATA`.
 
 ## Requirements
 
@@ -97,6 +103,7 @@ is produced whose contents fill in when it is opened.
 | OpenAlex, Crossref | nothing (an email gives faster "polite pool" access) |
 | Semantic Scholar | nothing (used anonymously) |
 | Unpaywall | an email address (`CONTACT_EMAIL` in `.env`) |
+| Grubby.ai AI Humanizer | a Grubby account with word credits, connected once through its MCP server (see SETUP.md, section 6b) |
 
 ## Setup
 
@@ -177,14 +184,15 @@ and starts its git history.
 ## Using it
 
 - **Double-click `start.cmd`**, or run `claude "/dissertation"`. A menu opens:
-  *Write a new chapter / Revise a chapter / Build full dissertation / Status, setup or switch project*.
+  *Write a new chapter / Revise a chapter / Humanize a chapter / Build or check status*.
 - Or just say what you want in Claude Code. Shortcuts:
 
 | Command | Does |
 |---|---|
 | `/dissertation new <n>` | write chapter n from scratch |
 | `/dissertation edit <n> <change>` | revise chapter n (feedback typed, pasted or as a file path) |
-| `/dissertation combine` | build the full dissertation in one document |
+| `/dissertation humanize <n|A|front|all>` | humanize a chapter (or everything) with Grubby.ai, Academic (Turnitin) mode |
+| `/dissertation combine` | build the full dissertation in one document (fully humanized) |
 | `/dissertation status` | progress of every chapter and anything left to set up |
 | `/dissertation project <name>` | switch to (or create) another dissertation |
 
